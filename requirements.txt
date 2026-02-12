@@ -1,0 +1,8 @@
+sounddevice
+pydub
+audioop-lts
+openai-whisper
+hypothesis
+pytest
+numpy
+flask
