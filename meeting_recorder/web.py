@@ -87,6 +87,7 @@ HTML_TEMPLATE = """
         .status-saving { background: #e0e7ff; color: #3730a3; }
         .status-recorded { background: #dbeafe; color: #1e40af; }
         .status-downloading { background: #dbeafe; color: #1e40af; animation: pulse 2s infinite; }
+        .status-extracting { background: #e0e7ff; color: #3730a3; animation: pulse 2s infinite; }
         .status-transcribing { background: #fef3c7; color: #92400e; animation: pulse 2s infinite; }
         .status-transcribed { background: #fef3c7; color: #92400e; }
         .status-summarizing { background: #ede9fe; color: #5b21b6; animation: pulse 2s infinite; }
@@ -157,13 +158,14 @@ HTML_TEMPLATE = """
         </div>
     </div>
 
-    <!-- Load audio from local path -->
+    <!-- Load audio/video from local path -->
     <div class="card">
-        <h2>Or Load Audio File</h2>
+        <h2>Or Load Audio / Video File</h2>
         <div class="controls">
-            <input type="text" id="audioPath" placeholder="C:\\path\\to\\audio.mp3" style="font-size: 14px; flex: 1; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px;">
+            <input type="text" id="audioPath" placeholder="C:\\path\\to\\file.mp3 or .mp4" style="font-size: 14px; flex: 1; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px;">
             <button class="btn-primary" onclick="loadAndTranscribe()">Transcribe</button>
         </div>
+        <div style="font-size: 12px; color: #6b7280; margin-top: 6px;">Supports audio (mp3, wav, m4a...) and video (mp4, mkv, avi, mov...) — audio will be extracted automatically.</div>
     </div>
 
     <!-- Transcript output -->
@@ -444,7 +446,7 @@ function setStatus(type, text) {
     badge.className = 'status status-' + type;
     const icons = {
         idle: '⏸', recording: '🔴', saving: '💾', recorded: '🎵',
-        downloading: '⬇️', transcribing: '🎙️', transcribed: '📝',
+        extracting: '🎬', downloading: '⬇️', transcribing: '🎙️', transcribed: '📝',
         summarizing: '🤖', done: '✅', error: '❌'
     };
     const labels = {
@@ -452,6 +454,7 @@ function setStatus(type, text) {
         recording: 'Recording in progress...',
         saving: 'Saving audio file...',
         recorded: 'Recording saved — ready to transcribe',
+        extracting: 'Extracting audio from video...',
         downloading: 'Downloading Whisper model (first time only)...',
         transcribing: 'Transcribing audio with Whisper...',
         transcribed: 'Transcript ready — ready to summarize',
@@ -701,9 +704,24 @@ def api_summarize():
     return jsonify({"ok": True})
 
 
+VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".webm", ".flv", ".wmv", ".m4v"}
+
+
+def _extract_audio_from_video(video_path: Path, output_dir: Path) -> Path:
+    """Extract audio from a video file using ffmpeg. Returns path to extracted mp3."""
+    import subprocess
+    output_dir.mkdir(parents=True, exist_ok=True)
+    audio_path = output_dir / f"{video_path.stem}_audio.mp3"
+    subprocess.run(
+        ["ffmpeg", "-y", "-i", str(video_path), "-vn", "-acodec", "libmp3lame", "-q:a", "2", str(audio_path)],
+        check=True, capture_output=True,
+    )
+    return audio_path
+
+
 @app.route("/api/load", methods=["POST"])
 def api_load():
-    """Load a local audio file and optionally transcribe/summarize it."""
+    """Load a local audio or video file and optionally transcribe/summarize it."""
     data = request.get_json(silent=True) or {}
     file_path = data.get("file_path", "").strip()
     if not file_path:
@@ -714,16 +732,29 @@ def api_load():
         return jsonify({"ok": False, "error": f"File not found: {file_path}"})
 
     autopilot = data.get("autopilot", True)
+    config = _load_config()
 
-    _state["last_mp3"] = path
-    _state["last_mp3_name"] = path.name
+    # If video file, extract audio first
+    is_video = path.suffix.lower() in VIDEO_EXTENSIONS
+    if is_video:
+        try:
+            _state["status"] = "extracting"
+            audio_path = _extract_audio_from_video(path, config.output_dir / "recordings")
+            _state["last_mp3"] = audio_path
+            _state["last_mp3_name"] = f"{path.name} → {audio_path.name}"
+        except Exception as e:
+            _state["status"] = "error"
+            _state["error"] = f"Failed to extract audio from video: {e}"
+            return jsonify({"ok": False, "error": _state["error"]})
+    else:
+        _state["last_mp3"] = path
+        _state["last_mp3_name"] = path.name
+
     _state["transcription"] = None
     _state["transcript_text"] = None
     _state["notes"] = None
     _state["md_content"] = None
     _state["error"] = None
-
-    config = _load_config()
 
     def process():
         try:
@@ -748,6 +779,7 @@ def api_status():
         "recording": "Recording",
         "saving": "Saving recording...",
         "recorded": "Recording saved",
+        "extracting": "Extracting audio from video...",
         "downloading": "Downloading Whisper model...",
         "transcribing": "Transcribing audio...",
         "transcribed": "Transcript ready",
