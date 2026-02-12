@@ -237,7 +237,7 @@ HTML_TEMPLATE += """
         <div class="form-row">
             <div class="form-group backend-field" data-backends="bedrock">
                 <label>Bedrock API Key (recommended)</label>
-                <input type="password" id="bedrockApiKey" value="" placeholder="Bearer token from Bedrock console">
+                <input type="password" id="bedrockApiKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_api_key else 'Bearer token from Bedrock console' }}">
             </div>
             <div class="form-group backend-field" data-backends="bedrock">
                 <label>&nbsp;</label>
@@ -247,11 +247,11 @@ HTML_TEMPLATE += """
         <div class="form-row">
             <div class="form-group backend-field" data-backends="bedrock">
                 <label>AWS Access Key ID (optional)</label>
-                <input type="password" id="bedrockAccessKey" value="" placeholder="Leave blank if using API key above">
+                <input type="password" id="bedrockAccessKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_access_key else 'Leave blank if using API key above' }}">
             </div>
             <div class="form-group backend-field" data-backends="bedrock">
                 <label>AWS Secret Access Key (optional)</label>
-                <input type="password" id="bedrockSecretKey" value="" placeholder="Leave blank if using API key above">
+                <input type="password" id="bedrockSecretKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_secret_key else 'Leave blank if using API key above' }}">
             </div>
         </div>
         <div class="form-row">

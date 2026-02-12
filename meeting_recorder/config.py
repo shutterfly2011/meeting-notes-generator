@@ -23,7 +23,7 @@ class AppConfig:
     claude_model: str = "claude-sonnet-4-20250514"
     claude_endpoint: str = ""
     bedrock_region: str = "us-east-1"
-    bedrock_model: str = "anthropic.claude-sonnet-4-20250514-v1:0"
+    bedrock_model: str = "us.anthropic.claude-sonnet-4-20250514-v1:0"
     bedrock_api_key: str = ""
     bedrock_access_key: str = ""
     bedrock_secret_key: str = ""
@@ -76,7 +76,7 @@ class AppConfig:
             claude_model=data.get("claude_model", "claude-sonnet-4-20250514"),
             claude_endpoint=data.get("claude_endpoint", ""),
             bedrock_region=data.get("bedrock_region", "us-east-1"),
-            bedrock_model=data.get("bedrock_model", "anthropic.claude-sonnet-4-20250514-v1:0"),
+            bedrock_model=data.get("bedrock_model", "us.anthropic.claude-sonnet-4-20250514-v1:0"),
             bedrock_api_key=data.get("bedrock_api_key", ""),
             bedrock_access_key=data.get("bedrock_access_key", ""),
             bedrock_secret_key=data.get("bedrock_secret_key", ""),

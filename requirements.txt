@@ -6,6 +6,7 @@ hypothesis
 pytest
 numpy
 flask
+PyAudioWPatch
 
 # LLM backends (install as needed)
 # openai

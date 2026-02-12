@@ -232,25 +232,40 @@ Transcription:
         """Call Bedrock using API key via REST (Bearer token)."""
         import requests
         import json as _json
+        from urllib.parse import quote
 
-        url = f"https://bedrock-runtime.{self.bedrock_region}.amazonaws.com/model/{model_id}/converse"
+        encoded_model = quote(model_id, safe="")
+        url = f"https://bedrock-runtime.{self.bedrock_region}.amazonaws.com/model/{encoded_model}/converse"
         headers = {
             "Content-Type": "application/json",
             "Authorization": f"Bearer {self.bedrock_api_key}",
         }
         body = {
             "messages": [{"role": "user", "content": [{"text": prompt}]}],
+            "inferenceConfig": {"maxTokens": 4096},
         }
         try:
             resp = requests.post(url, headers=headers, json=body, timeout=120)
             resp.raise_for_status()
             result = resp.json()
             return result["output"]["message"]["content"][0]["text"]
+        except requests.exceptions.HTTPError as e:
+            detail = ""
+            try:
+                detail = resp.text
+            except Exception:
+                pass
+            raise SummarizerBackendError(
+                f"Bedrock API key call failed: {e}. "
+                f"Region: {self.bedrock_region}, Model: {model_id}. "
+                f"Response: {detail}"
+            ) from e
         except Exception as e:
             raise SummarizerBackendError(
                 f"Bedrock API key call failed: {e}. "
                 f"Region: {self.bedrock_region}, Model: {model_id}"
             ) from e
+
 
     def _call_bedrock_boto3(self, prompt: str, model_id: str) -> str:
         """Call Bedrock using boto3 with IAM credentials."""
