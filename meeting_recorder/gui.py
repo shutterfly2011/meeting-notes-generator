@@ -164,6 +164,9 @@ class MeetingRecorderGUI:
                     ollama_host=self._config.ollama_host,
                     ollama_model=self._config.ollama_model,
                     bedrock_region=self._config.bedrock_region,
+                    bedrock_api_key=self._config.bedrock_api_key,
+                    bedrock_access_key=self._config.bedrock_access_key,
+                    bedrock_secret_key=self._config.bedrock_secret_key,
                 )
                 self._notes = summarizer.summarize(self._transcription)
                 self._md_content = Exporter.to_markdown(self._notes, self._transcription)

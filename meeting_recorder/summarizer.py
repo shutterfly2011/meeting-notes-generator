@@ -22,6 +22,9 @@ class Summarizer:
         ollama_host: str = "http://localhost:11434",
         ollama_model: str = "llama3",
         bedrock_region: str = "us-east-1",
+        bedrock_api_key: str = "",
+        bedrock_access_key: str = "",
+        bedrock_secret_key: str = "",
     ):
         """Initialize summarizer with specified backend.
 
@@ -49,6 +52,9 @@ class Summarizer:
         self.ollama_host = ollama_host.rstrip("/")
         self.ollama_model = ollama_model
         self.bedrock_region = bedrock_region
+        self.bedrock_api_key = bedrock_api_key
+        self.bedrock_access_key = bedrock_access_key
+        self.bedrock_secret_key = bedrock_secret_key
         self._client = None
         self._validate_backend()
 
@@ -91,13 +97,23 @@ class Summarizer:
                     "Install it with: pip install requests"
                 )
         elif self.backend == "bedrock":
-            try:
-                import boto3  # noqa: F401
-            except ImportError:
-                raise SummarizerBackendError(
-                    "Bedrock backend requires the 'boto3' package. "
-                    "Install it with: pip install boto3"
-                )
+            if self.bedrock_api_key:
+                # API key mode uses REST directly
+                try:
+                    import requests  # noqa: F401
+                except ImportError:
+                    raise SummarizerBackendError(
+                        "Bedrock API key mode requires the 'requests' package. "
+                        "Install it with: pip install requests"
+                    )
+            else:
+                try:
+                    import boto3  # noqa: F401
+                except ImportError:
+                    raise SummarizerBackendError(
+                        "Bedrock backend requires the 'boto3' package. "
+                        "Install it with: pip install boto3"
+                    )
 
     def summarize(self, transcription: TranscriptionResult) -> MeetingNotes:
         """Generate meeting notes from transcription."""
@@ -203,16 +219,50 @@ Transcription:
             ) from e
 
     def _call_bedrock(self, prompt: str) -> str:
-        """Call Claude via AWS Bedrock."""
+        """Call Claude via AWS Bedrock (API key or IAM credentials)."""
+        import json as _json
+
+        model_id = self.model or "anthropic.claude-sonnet-4-20250514-v1:0"
+
+        if self.bedrock_api_key:
+            return self._call_bedrock_api_key(prompt, model_id)
+        return self._call_bedrock_boto3(prompt, model_id)
+
+    def _call_bedrock_api_key(self, prompt: str, model_id: str) -> str:
+        """Call Bedrock using API key via REST (Bearer token)."""
+        import requests
+        import json as _json
+
+        url = f"https://bedrock-runtime.{self.bedrock_region}.amazonaws.com/model/{model_id}/converse"
+        headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {self.bedrock_api_key}",
+        }
+        body = {
+            "messages": [{"role": "user", "content": [{"text": prompt}]}],
+        }
+        try:
+            resp = requests.post(url, headers=headers, json=body, timeout=120)
+            resp.raise_for_status()
+            result = resp.json()
+            return result["output"]["message"]["content"][0]["text"]
+        except Exception as e:
+            raise SummarizerBackendError(
+                f"Bedrock API key call failed: {e}. "
+                f"Region: {self.bedrock_region}, Model: {model_id}"
+            ) from e
+
+    def _call_bedrock_boto3(self, prompt: str, model_id: str) -> str:
+        """Call Bedrock using boto3 with IAM credentials."""
         import boto3
         import json as _json
 
         try:
-            client = boto3.client(
-                "bedrock-runtime",
-                region_name=self.bedrock_region,
-            )
-            model_id = self.model or "anthropic.claude-sonnet-4-20250514-v1:0"
+            kwargs = {"region_name": self.bedrock_region}
+            if self.bedrock_access_key and self.bedrock_secret_key:
+                kwargs["aws_access_key_id"] = self.bedrock_access_key
+                kwargs["aws_secret_access_key"] = self.bedrock_secret_key
+            client = boto3.client("bedrock-runtime", **kwargs)
             body = _json.dumps({
                 "anthropic_version": "bedrock-2023-05-31",
                 "max_tokens": 4096,
