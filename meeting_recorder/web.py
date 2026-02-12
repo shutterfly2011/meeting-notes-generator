@@ -161,11 +161,11 @@ HTML_TEMPLATE = """
         </div>
     </div>
 
-    <!-- Load audio/video from local path -->
+    <!-- Load audio/video from local file -->
     <div class="card">
         <h2>Or Load Audio / Video File</h2>
         <div class="controls">
-            <input type="text" id="audioPath" placeholder="C:\\path\\to\\file.mp3 or .mp4" style="font-size: 14px; flex: 1; padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px;">
+            <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.wav,.m4a,.mp4,.mkv,.avi,.mov,.webm,.flv,.wmv" style="font-size: 14px; flex: 1;">
             <button class="btn-primary" onclick="loadAndTranscribe()">Transcribe</button>
         </div>
         <div style="font-size: 12px; color: #6b7280; margin-top: 6px;">Supports audio (mp3, wav, m4a...) and video (mp4, mkv, avi, mov...) — audio will be extracted automatically.</div>
@@ -325,17 +325,18 @@ function manualSummarize() {
 }
 
 function loadAndTranscribe() {
-    const filePath = document.getElementById('audioPath').value.trim();
-    if (!filePath) { alert('Please enter a file path.'); return; }
+    const fileInput = document.getElementById('fileInput');
+    if (!fileInput.files.length) { alert('Please select a file first.'); return; }
+    const file = fileInput.files[0];
     const auto = isAutopilot();
-    setStatus('transcribing', 'Loading & transcribing...');
-    // Show audio card immediately with the file path
-    document.getElementById('audioFilePath').textContent = filePath;
+    setStatus('transcribing', 'Uploading & processing...');
+    document.getElementById('audioFilePath').textContent = file.name;
     show('audioCard');
-    // Hide output cards that will be refreshed
     hide('transcriptCard'); hide('notesCard');
-    fetch('/api/load', { method: 'POST', headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({ file_path: filePath, autopilot: auto }) })
+    const formData = new FormData();
+    formData.append('file', file);
+    formData.append('autopilot', auto ? '1' : '0');
+    fetch('/api/load', { method: 'POST', body: formData })
         .then(r => r.json())
         .then(data => {
             if (data.ok) {
@@ -779,17 +780,29 @@ def _extract_audio_from_video(video_path: Path, output_dir: Path) -> Path:
 @app.route("/api/load", methods=["POST"])
 def api_load():
     """Load a local audio or video file and optionally transcribe/summarize it."""
-    data = request.get_json(silent=True) or {}
-    file_path = data.get("file_path", "").strip()
-    if not file_path:
-        return jsonify({"ok": False, "error": "No file path provided"})
-
-    path = Path(file_path)
-    if not path.exists():
-        return jsonify({"ok": False, "error": f"File not found: {file_path}"})
-
-    autopilot = data.get("autopilot", True)
     config = _load_config()
+
+    # Handle file upload (FormData)
+    if "file" in request.files:
+        file = request.files["file"]
+        if not file.filename:
+            return jsonify({"ok": False, "error": "Empty filename"})
+        upload_dir = config.output_dir / "recordings"
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        save_path = upload_dir / file.filename
+        file.save(str(save_path))
+        path = save_path
+        autopilot = request.form.get("autopilot", "1") == "1"
+    else:
+        # Handle JSON path (legacy/API)
+        data = request.get_json(silent=True) or {}
+        file_path = data.get("file_path", "").strip()
+        if not file_path:
+            return jsonify({"ok": False, "error": "No file provided"})
+        path = Path(file_path)
+        if not path.exists():
+            return jsonify({"ok": False, "error": f"File not found: {file_path}"})
+        autopilot = data.get("autopilot", True)
 
     # If video file, extract audio first
     is_video = path.suffix.lower() in VIDEO_EXTENSIONS
