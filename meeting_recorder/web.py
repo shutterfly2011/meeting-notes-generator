@@ -118,7 +118,10 @@ HTML_TEMPLATE = """
 </head>
 <body>
 <div class="container">
-    <h1>Meeting Recorder & Summarizer</h1>
+    <h1 style="display: flex; align-items: center; justify-content: space-between;">
+        Meeting Recorder & Summarizer
+        <a href="/settings" title="Settings" style="color: #6b7280; text-decoration: none; font-size: 24px;">⚙️</a>
+    </h1>
 
     <div class="card">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
@@ -185,89 +188,6 @@ HTML_TEMPLATE = """
         <div class="action-row">
             <button class="btn-success" onclick="downloadNotes()">Download Notes</button>
         </div>
-    </div>
-"""
-
-HTML_TEMPLATE += """
-    <!-- Settings -->
-    <div class="card">
-        <h2>Settings</h2>
-        <div class="form-row">
-            <div class="form-group">
-                <label>Output Directory</label>
-                <input type="text" id="outputDir" value="{{ config.output_dir }}">
-            </div>
-            <div class="form-group">
-                <label>Whisper Model</label>
-                <select id="modelSize">
-                    {% for m in model_sizes %}<option value="{{ m }}" {{ 'selected' if m == config.model_size else '' }}>{{ m }}</option>{% endfor %}
-                </select>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group">
-                <label>LLM Backend</label>
-                <select id="backend" onchange="toggleBackendFields()">
-                    {% for b in backends %}<option value="{{ b }}" {{ 'selected' if b == config.summarizer_backend else '' }}>{{ b }}</option>{% endfor %}
-                </select>
-            </div>
-            <div class="form-group backend-field" data-backends="openai,gemini,claude">
-                <label>API Key</label>
-                <input type="password" id="apiKey" value="" placeholder="Leave blank to use environment variable">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group backend-field" data-backends="openai,gemini,claude">
-                <label>Model ID</label>
-                <input type="text" id="backendModel" value="">
-            </div>
-            <div class="form-group backend-field" data-backends="openai,claude">
-                <label>Custom Endpoint (optional)</label>
-                <input type="text" id="backendEndpoint" value="" placeholder="Leave blank for default">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group backend-field" data-backends="bedrock">
-                <label>AWS Region</label>
-                <input type="text" id="bedrockRegion" value="{{ config.bedrock_region }}">
-            </div>
-            <div class="form-group backend-field" data-backends="bedrock">
-                <label>Bedrock Model ID</label>
-                <input type="text" id="bedrockModel" value="{{ config.bedrock_model }}">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group backend-field" data-backends="bedrock">
-                <label>Bedrock API Key (recommended)</label>
-                <input type="password" id="bedrockApiKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_api_key else 'Bearer token from Bedrock console' }}">
-            </div>
-            <div class="form-group backend-field" data-backends="bedrock">
-                <label>&nbsp;</label>
-                <div style="font-size: 12px; color: #6b7280; padding-top: 4px;">Or use IAM credentials below (legacy)</div>
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group backend-field" data-backends="bedrock">
-                <label>AWS Access Key ID (optional)</label>
-                <input type="password" id="bedrockAccessKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_access_key else 'Leave blank if using API key above' }}">
-            </div>
-            <div class="form-group backend-field" data-backends="bedrock">
-                <label>AWS Secret Access Key (optional)</label>
-                <input type="password" id="bedrockSecretKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_secret_key else 'Leave blank if using API key above' }}">
-            </div>
-        </div>
-        <div class="form-row">
-            <div class="form-group backend-field" data-backends="ollama">
-                <label>Ollama Host</label>
-                <input type="text" id="ollamaHost" value="{{ config.ollama_host }}">
-            </div>
-            <div class="form-group backend-field" data-backends="ollama">
-                <label>Ollama Model</label>
-                <input type="text" id="ollamaModel" value="{{ config.ollama_model }}">
-            </div>
-        </div>
-        <button class="btn-secondary" onclick="saveSettings()">Save Settings</button>
-        <div id="settingsMsg"></div>
     </div>
 </div>
 """
@@ -489,6 +409,146 @@ function setStatus(type, text) {
 function downloadTranscript() { window.location.href = '/api/download/transcript'; }
 function downloadNotes() { window.location.href = '/api/download/notes'; }
 
+</script>
+</body>
+</html>
+"""
+
+
+SETTINGS_TEMPLATE = """
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Settings — Meeting Recorder</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f5f5f5; color: #333; }
+        .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+        h1 { margin-bottom: 20px; color: #1a1a2e; display: flex; align-items: center; gap: 12px; }
+        h1 a { color: #2563eb; text-decoration: none; font-size: 16px; }
+        h1 a:hover { text-decoration: underline; }
+        .card { background: #fff; border-radius: 8px; padding: 20px; margin-bottom: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .card h2 { font-size: 1.1em; margin-bottom: 12px; color: #555; }
+        button { padding: 10px 20px; border: none; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: 500; }
+        .btn-secondary { background: #6b7280; color: #fff; }
+        .btn-secondary:hover { background: #4b5563; }
+        .form-group { margin-bottom: 12px; }
+        .form-group label { display: block; font-size: 13px; font-weight: 500; margin-bottom: 4px; color: #555; }
+        .form-group select, .form-group input { padding: 8px 12px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 14px; width: 100%; }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+        .msg { padding: 8px 12px; border-radius: 6px; margin-top: 8px; font-size: 13px; }
+        .msg-success { background: #d1fae5; color: #065f46; }
+        .msg-error { background: #fecaca; color: #991b1b; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1><a href="/">← Back</a> Settings</h1>
+    <div class="card">
+        <h2>General</h2>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Output Directory</label>
+                <input type="text" id="outputDir" value="{{ config.output_dir }}">
+            </div>
+            <div class="form-group">
+                <label>Whisper Model</label>
+                <select id="modelSize">
+                    {% for m in model_sizes %}<option value="{{ m }}" {{ 'selected' if m == config.model_size else '' }}>{{ m }}</option>{% endfor %}
+                </select>
+            </div>
+        </div>
+    </div>
+    <div class="card">
+        <h2>LLM Backend</h2>
+        <div class="form-row">
+            <div class="form-group">
+                <label>Backend</label>
+                <select id="backend" onchange="toggleBackendFields()">
+                    {% for b in backends %}<option value="{{ b }}" {{ 'selected' if b == config.summarizer_backend else '' }}>{{ b }}</option>{% endfor %}
+                </select>
+            </div>
+            <div class="form-group backend-field" data-backends="openai,gemini,claude">
+                <label>API Key</label>
+                <input type="password" id="apiKey" value="" placeholder="Leave blank to use environment variable">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group backend-field" data-backends="openai,gemini,claude">
+                <label>Model ID</label>
+                <input type="text" id="backendModel" value="">
+            </div>
+            <div class="form-group backend-field" data-backends="openai,claude">
+                <label>Custom Endpoint (optional)</label>
+                <input type="text" id="backendEndpoint" value="" placeholder="Leave blank for default">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>AWS Region</label>
+                <input type="text" id="bedrockRegion" value="{{ config.bedrock_region }}">
+            </div>
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>Bedrock Model ID</label>
+                <input type="text" id="bedrockModel" value="{{ config.bedrock_model }}">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>Bedrock API Key (recommended)</label>
+                <input type="password" id="bedrockApiKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_api_key else 'Bearer token from Bedrock console' }}">
+            </div>
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>&nbsp;</label>
+                <div style="font-size: 12px; color: #6b7280; padding-top: 4px;">Or use IAM credentials below (legacy)</div>
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>AWS Access Key ID (optional)</label>
+                <input type="password" id="bedrockAccessKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_access_key else 'Leave blank if using API key above' }}">
+            </div>
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>AWS Secret Access Key (optional)</label>
+                <input type="password" id="bedrockSecretKey" value="" placeholder="{{ '••••••••  (saved)' if config.bedrock_secret_key else 'Leave blank if using API key above' }}">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group backend-field" data-backends="ollama">
+                <label>Ollama Host</label>
+                <input type="text" id="ollamaHost" value="{{ config.ollama_host }}">
+            </div>
+            <div class="form-group backend-field" data-backends="ollama">
+                <label>Ollama Model</label>
+                <input type="text" id="ollamaModel" value="{{ config.ollama_model }}">
+            </div>
+        </div>
+    </div>
+    <button class="btn-secondary" onclick="saveSettings()">Save Settings</button>
+    <div id="settingsMsg"></div>
+</div>
+<script>
+const backendDefaults = {
+    openai: { model: '{{ config.openai_model }}', endpoint: '{{ config.openai_endpoint }}', api_key: '{{ config.openai_api_key }}' },
+    gemini: { model: '{{ config.gemini_model }}', endpoint: '', api_key: '{{ config.gemini_api_key }}' },
+    claude: { model: '{{ config.claude_model }}', endpoint: '{{ config.claude_endpoint }}', api_key: '{{ config.claude_api_key }}' },
+    bedrock: { model: '', endpoint: '', api_key: '' },
+    ollama: { model: '', endpoint: '', api_key: '' },
+};
+function toggleBackendFields() {
+    const backend = document.getElementById('backend').value;
+    document.querySelectorAll('.backend-field').forEach(el => {
+        const backends = el.getAttribute('data-backends').split(',');
+        el.style.display = backends.includes(backend) ? '' : 'none';
+    });
+    const vals = backendDefaults[backend] || {};
+    document.getElementById('apiKey').value = vals.api_key || '';
+    document.getElementById('backendModel').value = vals.model || '';
+    document.getElementById('backendEndpoint').value = vals.endpoint || '';
+}
+toggleBackendFields();
 function saveSettings() {
     const backend = document.getElementById('backend').value;
     const body = {
@@ -515,27 +575,6 @@ function saveSettings() {
             setTimeout(() => { el.textContent = ''; }, 3000);
         });
 }
-
-const backendDefaults = {
-    openai: { model: '{{ config.openai_model }}', endpoint: '{{ config.openai_endpoint }}', api_key: '{{ config.openai_api_key }}' },
-    gemini: { model: '{{ config.gemini_model }}', endpoint: '', api_key: '{{ config.gemini_api_key }}' },
-    claude: { model: '{{ config.claude_model }}', endpoint: '{{ config.claude_endpoint }}', api_key: '{{ config.claude_api_key }}' },
-    bedrock: { model: '', endpoint: '', api_key: '' },
-    ollama: { model: '', endpoint: '', api_key: '' },
-};
-
-function toggleBackendFields() {
-    const backend = document.getElementById('backend').value;
-    document.querySelectorAll('.backend-field').forEach(el => {
-        const backends = el.getAttribute('data-backends').split(',');
-        el.style.display = backends.includes(backend) ? '' : 'none';
-    });
-    const vals = backendDefaults[backend] || {};
-    document.getElementById('apiKey').value = vals.api_key || '';
-    document.getElementById('backendModel').value = vals.model || '';
-    document.getElementById('backendEndpoint').value = vals.endpoint || '';
-}
-toggleBackendFields();
 </script>
 </body>
 </html>
@@ -610,6 +649,17 @@ def index():
     config = _load_config()
     return render_template_string(
         HTML_TEMPLATE,
+        config=config,
+        model_sizes=VALID_MODEL_SIZES,
+        backends=SUPPORTED_BACKENDS,
+    )
+
+
+@app.route("/settings")
+def settings_page():
+    config = _load_config()
+    return render_template_string(
+        SETTINGS_TEMPLATE,
         config=config,
         model_sizes=VALID_MODEL_SIZES,
         backends=SUPPORTED_BACKENDS,
