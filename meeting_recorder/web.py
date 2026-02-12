@@ -350,8 +350,10 @@ function pollStatus() {
         if (data.transcript) {
             document.getElementById('transcriptArea').textContent = data.transcript;
             show('transcriptCard');
+            // Always show summarize button in manual mode when transcript is ready
             if (!isAutopilot()) {
                 document.getElementById('summarizeBtn').classList.remove('hidden');
+                document.getElementById('summarizeBtn').disabled = false;
             }
         }
 
@@ -407,6 +409,11 @@ function loadAndTranscribe() {
     if (!filePath) { alert('Please enter a file path.'); return; }
     const auto = isAutopilot();
     setStatus('transcribing', 'Loading & transcribing...');
+    // Show audio card immediately with the file path
+    document.getElementById('audioFilePath').textContent = filePath;
+    show('audioCard');
+    // Hide output cards that will be refreshed
+    hide('transcriptCard'); hide('notesCard');
     fetch('/api/load', { method: 'POST', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({ file_path: filePath, autopilot: auto }) })
         .then(r => r.json())
