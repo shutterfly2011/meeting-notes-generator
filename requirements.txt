@@ -6,3 +6,10 @@ hypothesis
 pytest
 numpy
 flask
+
+# LLM backends (install as needed)
+# openai
+# google-generativeai
+# anthropic
+# boto3
+# requests

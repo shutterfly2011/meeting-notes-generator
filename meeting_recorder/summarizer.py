@@ -7,7 +7,7 @@ from typing import Optional
 from meeting_recorder.exceptions import SummarizerBackendError
 from meeting_recorder.models import MeetingNotes, TranscriptionResult
 
-SUPPORTED_BACKENDS = ("openai", "gemini", "claude", "ollama")
+SUPPORTED_BACKENDS = ("openai", "gemini", "claude", "bedrock", "ollama")
 
 
 class Summarizer:
@@ -16,15 +16,23 @@ class Summarizer:
     def __init__(
         self,
         backend: str = "openai",
+        api_key: str = "",
+        model: str = "",
+        endpoint: str = "",
         ollama_host: str = "http://localhost:11434",
         ollama_model: str = "llama3",
+        bedrock_region: str = "us-east-1",
     ):
         """Initialize summarizer with specified backend.
 
         Args:
-            backend: One of 'openai', 'gemini', 'claude', 'ollama'.
+            backend: One of 'openai', 'gemini', 'claude', 'bedrock', 'ollama'.
+            api_key: API key for the selected backend (overrides env var).
+            model: Model ID to use (backend-specific default if empty).
+            endpoint: Custom API endpoint URL (empty = use default).
             ollama_host: Ollama server URL (for LAN-hosted instances).
             ollama_model: Model name to use with Ollama.
+            bedrock_region: AWS region for Bedrock (e.g. 'us-east-1').
 
         Raises:
             SummarizerBackendError: If the backend is unavailable.
@@ -35,8 +43,12 @@ class Summarizer:
                 f"Supported: {', '.join(SUPPORTED_BACKENDS)}"
             )
         self.backend = backend
+        self.api_key = api_key
+        self.model = model
+        self.endpoint = endpoint
         self.ollama_host = ollama_host.rstrip("/")
         self.ollama_model = ollama_model
+        self.bedrock_region = bedrock_region
         self._client = None
         self._validate_backend()
 
@@ -78,6 +90,14 @@ class Summarizer:
                     "Ollama backend requires the 'requests' package. "
                     "Install it with: pip install requests"
                 )
+        elif self.backend == "bedrock":
+            try:
+                import boto3  # noqa: F401
+            except ImportError:
+                raise SummarizerBackendError(
+                    "Bedrock backend requires the 'boto3' package. "
+                    "Install it with: pip install boto3"
+                )
 
     def summarize(self, transcription: TranscriptionResult) -> MeetingNotes:
         """Generate meeting notes from transcription."""
@@ -115,6 +135,7 @@ Transcription:
             "openai": self._call_openai,
             "gemini": self._call_gemini,
             "claude": self._call_claude,
+            "bedrock": self._call_bedrock,
             "ollama": self._call_ollama,
         }
         handler = handlers.get(self.backend)
@@ -123,11 +144,17 @@ Transcription:
         return handler(prompt)
 
     def _call_openai(self, prompt: str) -> str:
-        """Call OpenAI API (GPT-4)."""
+        """Call OpenAI API."""
         try:
-            client = self._client.OpenAI()
+            kwargs = {}
+            if self.api_key:
+                kwargs["api_key"] = self.api_key
+            if self.endpoint:
+                kwargs["base_url"] = self.endpoint
+            client = self._client.OpenAI(**kwargs)
+            model = self.model or "gpt-4"
             response = client.chat.completions.create(
-                model="gpt-4",
+                model=model,
                 messages=[{"role": "user", "content": prompt}],
                 temperature=0.3,
             )
@@ -135,27 +162,36 @@ Transcription:
         except Exception as e:
             raise SummarizerBackendError(
                 f"OpenAI API call failed: {e}. "
-                "Check your OPENAI_API_KEY and network connection."
+                "Check your API key and network connection."
             ) from e
 
     def _call_gemini(self, prompt: str) -> str:
         """Call Google Gemini API."""
         try:
-            model = self._client.GenerativeModel("gemini-1.5-flash")
+            if self.api_key:
+                self._client.configure(api_key=self.api_key)
+            model_name = self.model or "gemini-1.5-flash"
+            model = self._client.GenerativeModel(model_name)
             response = model.generate_content(prompt)
             return response.text
         except Exception as e:
             raise SummarizerBackendError(
                 f"Gemini API call failed: {e}. "
-                "Check your GOOGLE_API_KEY and network connection."
+                "Check your API key and network connection."
             ) from e
 
     def _call_claude(self, prompt: str) -> str:
         """Call Anthropic Claude API."""
         try:
-            client = self._client.Anthropic()
+            kwargs = {}
+            if self.api_key:
+                kwargs["api_key"] = self.api_key
+            if self.endpoint:
+                kwargs["base_url"] = self.endpoint
+            client = self._client.Anthropic(**kwargs)
+            model = self.model or "claude-sonnet-4-20250514"
             response = client.messages.create(
-                model="claude-sonnet-4-20250514",
+                model=model,
                 max_tokens=4096,
                 messages=[{"role": "user", "content": prompt}],
             )
@@ -163,7 +199,37 @@ Transcription:
         except Exception as e:
             raise SummarizerBackendError(
                 f"Claude API call failed: {e}. "
-                "Check your ANTHROPIC_API_KEY and network connection."
+                "Check your API key and network connection."
+            ) from e
+
+    def _call_bedrock(self, prompt: str) -> str:
+        """Call Claude via AWS Bedrock."""
+        import boto3
+        import json as _json
+
+        try:
+            client = boto3.client(
+                "bedrock-runtime",
+                region_name=self.bedrock_region,
+            )
+            model_id = self.model or "anthropic.claude-sonnet-4-20250514-v1:0"
+            body = _json.dumps({
+                "anthropic_version": "bedrock-2023-05-31",
+                "max_tokens": 4096,
+                "messages": [{"role": "user", "content": prompt}],
+            })
+            response = client.invoke_model(
+                modelId=model_id,
+                contentType="application/json",
+                accept="application/json",
+                body=body,
+            )
+            result = _json.loads(response["body"].read())
+            return result["content"][0]["text"]
+        except Exception as e:
+            raise SummarizerBackendError(
+                f"AWS Bedrock call failed: {e}. "
+                f"Check your AWS credentials and region ({self.bedrock_region})."
             ) from e
 
     def _call_ollama(self, prompt: str) -> str:

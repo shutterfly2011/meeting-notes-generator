@@ -15,6 +15,7 @@ class TestSummarizerInit:
         assert "openai" in SUPPORTED_BACKENDS
         assert "gemini" in SUPPORTED_BACKENDS
         assert "claude" in SUPPORTED_BACKENDS
+        assert "bedrock" in SUPPORTED_BACKENDS
         assert "ollama" in SUPPORTED_BACKENDS
 
     def test_unsupported_backend_raises(self):

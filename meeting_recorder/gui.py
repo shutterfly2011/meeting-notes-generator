@@ -152,10 +152,18 @@ class MeetingRecorderGUI:
                 self._transcription.to_json(json_path)
 
                 self._root.after(0, lambda: self._progress_label.config(text="Summarizing..."))
+                backend = self._config.summarizer_backend
+                api_key_map = {"openai": self._config.openai_api_key, "gemini": self._config.gemini_api_key, "claude": self._config.claude_api_key}
+                model_map = {"openai": self._config.openai_model, "gemini": self._config.gemini_model, "claude": self._config.claude_model, "bedrock": self._config.bedrock_model}
+                endpoint_map = {"openai": self._config.openai_endpoint, "claude": self._config.claude_endpoint}
                 summarizer = Summarizer(
-                    backend=self._config.summarizer_backend,
+                    backend=backend,
+                    api_key=api_key_map.get(backend, ""),
+                    model=model_map.get(backend, ""),
+                    endpoint=endpoint_map.get(backend, ""),
                     ollama_host=self._config.ollama_host,
                     ollama_model=self._config.ollama_model,
+                    bedrock_region=self._config.bedrock_region,
                 )
                 self._notes = summarizer.summarize(self._transcription)
                 self._md_content = Exporter.to_markdown(self._notes, self._transcription)

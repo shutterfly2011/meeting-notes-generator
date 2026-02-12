@@ -13,6 +13,17 @@ class AppConfig:
     model_size: str = "base"
     audio_device: Optional[str] = None
     summarizer_backend: str = "openai"
+    # Per-backend settings: api_key, model, endpoint
+    openai_api_key: str = ""
+    openai_model: str = "gpt-4"
+    openai_endpoint: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-1.5-flash"
+    claude_api_key: str = ""
+    claude_model: str = "claude-sonnet-4-20250514"
+    claude_endpoint: str = ""
+    bedrock_region: str = "us-east-1"
+    bedrock_model: str = "anthropic.claude-sonnet-4-20250514-v1:0"
     ollama_host: str = "http://localhost:11434"
     ollama_model: str = "llama3"
 
@@ -24,6 +35,16 @@ class AppConfig:
             "model_size": self.model_size,
             "audio_device": self.audio_device,
             "summarizer_backend": self.summarizer_backend,
+            "openai_api_key": self.openai_api_key,
+            "openai_model": self.openai_model,
+            "openai_endpoint": self.openai_endpoint,
+            "gemini_api_key": self.gemini_api_key,
+            "gemini_model": self.gemini_model,
+            "claude_api_key": self.claude_api_key,
+            "claude_model": self.claude_model,
+            "claude_endpoint": self.claude_endpoint,
+            "bedrock_region": self.bedrock_region,
+            "bedrock_model": self.bedrock_model,
             "ollama_host": self.ollama_host,
             "ollama_model": self.ollama_model,
         }
@@ -40,6 +61,16 @@ class AppConfig:
             model_size=data.get("model_size", "base"),
             audio_device=data.get("audio_device"),
             summarizer_backend=data.get("summarizer_backend", "openai"),
+            openai_api_key=data.get("openai_api_key", ""),
+            openai_model=data.get("openai_model", "gpt-4"),
+            openai_endpoint=data.get("openai_endpoint", ""),
+            gemini_api_key=data.get("gemini_api_key", ""),
+            gemini_model=data.get("gemini_model", "gemini-1.5-flash"),
+            claude_api_key=data.get("claude_api_key", ""),
+            claude_model=data.get("claude_model", "claude-sonnet-4-20250514"),
+            claude_endpoint=data.get("claude_endpoint", ""),
+            bedrock_region=data.get("bedrock_region", "us-east-1"),
+            bedrock_model=data.get("bedrock_model", "anthropic.claude-sonnet-4-20250514-v1:0"),
             ollama_host=data.get("ollama_host", "http://localhost:11434"),
             ollama_model=data.get("ollama_model", "llama3"),
         )

@@ -150,21 +150,44 @@ HTML_TEMPLATE = """
         <div class="form-row">
             <div class="form-group">
                 <label>LLM Backend</label>
-                <select id="backend" onchange="toggleOllamaFields()">
+                <select id="backend" onchange="toggleBackendFields()">
                     {% for b in backends %}<option value="{{ b }}" {{ 'selected' if b == config.summarizer_backend else '' }}>{{ b }}</option>{% endfor %}
                 </select>
             </div>
-            <div class="form-group" id="ollamaHostGroup">
-                <label>Ollama Host</label>
-                <input type="text" id="ollamaHost" value="{{ config.ollama_host }}">
+            <div class="form-group backend-field" data-backends="openai,gemini,claude">
+                <label>API Key</label>
+                <input type="password" id="apiKey" value="" placeholder="Leave blank to use environment variable">
             </div>
         </div>
         <div class="form-row">
-            <div class="form-group" id="ollamaModelGroup">
+            <div class="form-group backend-field" data-backends="openai,gemini,claude">
+                <label>Model ID</label>
+                <input type="text" id="backendModel" value="">
+            </div>
+            <div class="form-group backend-field" data-backends="openai,claude">
+                <label>Custom Endpoint (optional)</label>
+                <input type="text" id="backendEndpoint" value="" placeholder="Leave blank for default">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>AWS Region</label>
+                <input type="text" id="bedrockRegion" value="{{ config.bedrock_region }}">
+            </div>
+            <div class="form-group backend-field" data-backends="bedrock">
+                <label>Bedrock Model ID</label>
+                <input type="text" id="bedrockModel" value="{{ config.bedrock_model }}">
+            </div>
+        </div>
+        <div class="form-row">
+            <div class="form-group backend-field" data-backends="ollama">
+                <label>Ollama Host</label>
+                <input type="text" id="ollamaHost" value="{{ config.ollama_host }}">
+            </div>
+            <div class="form-group backend-field" data-backends="ollama">
                 <label>Ollama Model</label>
                 <input type="text" id="ollamaModel" value="{{ config.ollama_model }}">
             </div>
-            <div></div>
         </div>
         <button class="btn-secondary" onclick="saveSettings()">Save Settings</button>
         <div id="settingsMsg"></div>
@@ -289,12 +312,18 @@ function exportNotes() {
 }
 
 function saveSettings() {
+    const backend = document.getElementById('backend').value;
     const body = {
         output_dir: document.getElementById('outputDir').value,
         model_size: document.getElementById('modelSize').value,
-        backend: document.getElementById('backend').value,
+        backend: backend,
+        api_key: document.getElementById('apiKey').value,
+        backend_model: document.getElementById('backendModel').value,
+        backend_endpoint: document.getElementById('backendEndpoint').value,
         ollama_host: document.getElementById('ollamaHost').value,
         ollama_model: document.getElementById('ollamaModel').value,
+        bedrock_region: document.getElementById('bedrockRegion').value,
+        bedrock_model: document.getElementById('bedrockModel').value,
     };
     fetch('/api/settings', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body) })
         .then(r => r.json())
@@ -306,12 +335,28 @@ function saveSettings() {
         });
 }
 
-function toggleOllamaFields() {
-    const show = document.getElementById('backend').value === 'ollama';
-    document.getElementById('ollamaHostGroup').style.display = show ? '' : 'none';
-    document.getElementById('ollamaModelGroup').style.display = show ? '' : 'none';
+// Per-backend defaults and stored values
+const backendDefaults = {
+    openai: { model: '{{ config.openai_model }}', endpoint: '{{ config.openai_endpoint }}', api_key: '{{ config.openai_api_key }}' },
+    gemini: { model: '{{ config.gemini_model }}', endpoint: '', api_key: '{{ config.gemini_api_key }}' },
+    claude: { model: '{{ config.claude_model }}', endpoint: '{{ config.claude_endpoint }}', api_key: '{{ config.claude_api_key }}' },
+    bedrock: { model: '', endpoint: '', api_key: '' },
+    ollama: { model: '', endpoint: '', api_key: '' },
+};
+
+function toggleBackendFields() {
+    const backend = document.getElementById('backend').value;
+    document.querySelectorAll('.backend-field').forEach(el => {
+        const backends = el.getAttribute('data-backends').split(',');
+        el.style.display = backends.includes(backend) ? '' : 'none';
+    });
+    // Populate fields with stored values for this backend
+    const vals = backendDefaults[backend] || {};
+    document.getElementById('apiKey').value = vals.api_key || '';
+    document.getElementById('backendModel').value = vals.model || '';
+    document.getElementById('backendEndpoint').value = vals.endpoint || '';
 }
-toggleOllamaFields();
+toggleBackendFields();
 </script>
 </body>
 </html>
@@ -379,10 +424,19 @@ def api_record_stop():
             transcription.to_json(json_dir / f"{mp3_path.stem}.json")
 
             _state["status"] = "summarizing"
+            # Resolve per-backend api_key/model/endpoint
+            backend = config.summarizer_backend
+            api_key_map = {"openai": config.openai_api_key, "gemini": config.gemini_api_key, "claude": config.claude_api_key}
+            model_map = {"openai": config.openai_model, "gemini": config.gemini_model, "claude": config.claude_model, "bedrock": config.bedrock_model}
+            endpoint_map = {"openai": config.openai_endpoint, "claude": config.claude_endpoint}
             summarizer = Summarizer(
-                backend=config.summarizer_backend,
+                backend=backend,
+                api_key=api_key_map.get(backend, ""),
+                model=model_map.get(backend, ""),
+                endpoint=endpoint_map.get(backend, ""),
                 ollama_host=config.ollama_host,
                 ollama_model=config.ollama_model,
+                bedrock_region=config.bedrock_region,
             )
             notes = summarizer.summarize(transcription)
             _state["notes"] = notes
@@ -448,7 +502,29 @@ def api_settings():
         config = _load_config()
         config.output_dir = Path(data.get("output_dir", str(config.output_dir)))
         config.model_size = data.get("model_size", config.model_size)
-        config.summarizer_backend = data.get("backend", config.summarizer_backend)
+        backend = data.get("backend", config.summarizer_backend)
+        config.summarizer_backend = backend
+
+        # Save per-backend settings to the correct config fields
+        api_key = data.get("api_key", "")
+        backend_model = data.get("backend_model", "")
+        backend_endpoint = data.get("backend_endpoint", "")
+
+        if backend == "openai":
+            if api_key: config.openai_api_key = api_key
+            if backend_model: config.openai_model = backend_model
+            config.openai_endpoint = backend_endpoint
+        elif backend == "gemini":
+            if api_key: config.gemini_api_key = api_key
+            if backend_model: config.gemini_model = backend_model
+        elif backend == "claude":
+            if api_key: config.claude_api_key = api_key
+            if backend_model: config.claude_model = backend_model
+            config.claude_endpoint = backend_endpoint
+        elif backend == "bedrock":
+            config.bedrock_region = data.get("bedrock_region", config.bedrock_region)
+            config.bedrock_model = data.get("bedrock_model", config.bedrock_model)
+
         config.ollama_host = data.get("ollama_host", config.ollama_host)
         config.ollama_model = data.get("ollama_model", config.ollama_model)
         _save_config(config)
