@@ -168,7 +168,7 @@ HTML_TEMPLATE = """
             <input type="file" id="fileInput" accept="audio/*,video/*,.mp3,.wav,.m4a,.mp4,.mkv,.avi,.mov,.webm,.flv,.wmv" style="font-size: 14px; flex: 1;">
             <button class="btn-primary" onclick="loadAndTranscribe()">Transcribe</button>
         </div>
-        <div style="font-size: 12px; color: #6b7280; margin-top: 6px;">Supports audio (mp3, wav, m4a...) and video (mp4, mkv, avi, mov...) — audio will be extracted automatically.</div>
+        <div style="font-size: 12px; color: #6b7280; margin-top: 6px;" id="loadHint">Supports audio (mp3, wav, m4a...) and video (mp4, mkv, avi, mov...) — audio will be extracted automatically.</div>
     </div>
 
     <!-- Transcript output -->
@@ -261,6 +261,7 @@ function pollStatus() {
         if (data.audio_file) {
             document.getElementById('audioFilePath').textContent = data.audio_file;
             show('audioCard');
+            document.getElementById('loadHint').innerHTML = 'Last recorded: <span style="color:#0369a1; font-weight:500;">' + data.audio_file + '</span>';
             if (!isAutopilot()) {
                 document.getElementById('transcribeBtn').classList.remove('hidden');
             }
