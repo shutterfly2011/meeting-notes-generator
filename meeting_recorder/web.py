@@ -614,7 +614,14 @@ def _run_transcribe(config: AppConfig) -> None:
         _state["status"] = "transcribing"
         transcription = transcriber.transcribe(_state["last_mp3"])
         _state["transcription"] = transcription
-        _state["transcript_text"] = transcription.full_text
+        # Build timestamped transcript for display
+        lines = []
+        for seg in transcription.segments:
+            mins, secs = divmod(int(seg.start), 60)
+            hrs, mins = divmod(mins, 60)
+            ts = f"[{hrs:02d}:{mins:02d}:{secs:02d}]"
+            lines.append(f"{ts} {seg.text.strip()}")
+        _state["transcript_text"] = "\n".join(lines) if lines else transcription.full_text
 
         # Save transcription JSON
         json_dir = config.output_dir / "transcriptions"
