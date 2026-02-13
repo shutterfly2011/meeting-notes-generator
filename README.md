@@ -1,6 +1,6 @@
 # Meeting Notes Generator
 
-Record meetings, transcribe audio with OpenAI Whisper, and generate structured meeting notes using your choice of LLM backend.
+Record meetings, transcribe audio with OpenAI Whisper, and generate structured meeting notes using your choice of LLM backend. It captures both microphone and system audio simultaneously on Windows via WASAPI loopback, so you get both sides of any virtual meeting. You can also import existing audio or video files for transcription. The app runs as a browser-based web UI with autopilot and manual modes, or as a CLI for scripting and automation.
 
 ## Features
 
