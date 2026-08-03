@@ -1,0 +1,19 @@
+sounddevice
+pydub
+audioop-lts; python_version >= "3.13"
+openai-whisper
+hypothesis
+pytest
+numpy
+flask
+PyAudioWPatch; sys_platform == 'win32'
+Pillow
+pywin32; sys_platform == 'win32'
+pyobjc-framework-Quartz; sys_platform == 'darwin'
+
+# LLM backends and online transcription (install as needed)
+# openai         # OpenAI summarization backend + online (Whisper API) transcription
+# google-generativeai
+# anthropic
+# boto3
+# requests
